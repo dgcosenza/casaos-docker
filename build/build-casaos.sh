@@ -7,6 +7,7 @@ set -euo pipefail
 SRC_ROOT="${SRC_ROOT:-/src}"
 OUT_DIR="${OUT_DIR:-/out}"
 BUILD_DIR="${BUILD_DIR:-/build}"
+ENTRYPOINT_DIR="${ENTRYPOINT_DIR:-/entrypoint}"
 TARGETOS="${TARGETOS:-linux}"
 TARGETARCH="${TARGETARCH:-amd64}"
 BUILD_DATE="${IMAGE_CREATED:-$(date -u +%Y-%m-%dT%H:%M:%SZ)}"
@@ -161,18 +162,15 @@ echo "==> Upgrading vulnerable Go modules and compiling casaos-app-management ($
 (
   cd "${SRC_ROOT}/CasaOS-AppManagement"
   APP_COMMIT="$(git rev-parse --short=12 HEAD)"
-  GOTOOLCHAIN=local go mod edit \
-    -go=1.27 \
-    -droprequire=github.com/docker/docker \
-    -droprequire=github.com/docker/distribution \
-    -droprequire=github.com/docker/compose/v2 \
-    -droprequire=github.com/compose-spec/compose-go \
-    -droprequire=github.com/docker/buildx \
-    -droprequire=github.com/moby/buildkit \
-    -droprequire=github.com/containerd/containerd \
-    -droprequire=github.com/opencontainers/runc \
-    -droprequire=github.com/moby/spdystream
+  cat > go.mod <<'GOMOD'
+module github.com/IceWhaleTech/CasaOS-AppManagement
+
+go 1.27
+GOMOD
+  rm -f go.sum
   GOTOOLCHAIN=local go get \
+    github.com/IceWhaleTech/CasaOS-Common@v0.4.8-alpha19 \
+    github.com/containerd/containerd/api@v1.12.0 \
     github.com/docker/compose/v5@v5.8.1 \
     github.com/compose-spec/compose-go/v2@v2.17.0 \
     github.com/moby/moby/api@v1.57.1 \
@@ -182,6 +180,7 @@ echo "==> Upgrading vulnerable Go modules and compiling casaos-app-management ($
     github.com/getkin/kin-openapi@latest \
     github.com/go-jose/go-jose/v4@latest \
     github.com/golang-jwt/jwt/v4@latest \
+    github.com/gomarkdown/markdown@latest \
     github.com/gorilla/websocket@latest \
     github.com/andybalholm/brotli@latest \
     github.com/klauspost/compress@latest \
@@ -228,7 +227,7 @@ build_service CasaOS casaos \
 
 echo "==> Compiling casaos-entrypoint (${TARGETOS}/${TARGETARCH})"
 (
-  cd /entrypoint
+  cd "${ENTRYPOINT_DIR}"
   GOTOOLCHAIN=local CGO_ENABLED=0 GOOS="${TARGETOS}" GOARCH="${TARGETARCH}" \
     go build -trimpath \
       -ldflags="-s -w -X main.version=${CASAOS_VERSION#v}" \

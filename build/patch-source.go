@@ -168,6 +168,40 @@ func main() {
 	if err := os.WriteFile(caPath, []byte(caTxt), 0o644); err != nil {
 		fatal(err)
 	}
+
+	// Update remaining compose-go v1 references in CasaOS-AppManagement so go mod tidy never pulls v1
+	composeV2Updates := []struct {
+		rel string
+		old string
+		new string
+	}{
+		{
+			rel: filepath.Join("CasaOS-AppManagement", "api", "app_management", "openapi_v1.yaml"),
+			old: "github.com/compose-spec/compose-go/types",
+			new: "github.com/compose-spec/compose-go/v2/types",
+		},
+		{
+			rel: filepath.Join("CasaOS-AppManagement", "cmd", "validator", "pkg", "validate.go"),
+			old: "\"github.com/compose-spec/compose-go/loader\"",
+			new: "\"github.com/compose-spec/compose-go/v2/loader\"",
+		},
+		{
+			rel: filepath.Join("CasaOS-AppManagement", "route", "v2", "appstore_test.go"),
+			old: "\"github.com/compose-spec/compose-go/types\"",
+			new: "\"github.com/compose-spec/compose-go/v2/types\"",
+		},
+	}
+	for _, u := range composeV2Updates {
+		p := filepath.Join(root, u.rel)
+		raw, err := os.ReadFile(p)
+		if err != nil {
+			fatal(err)
+		}
+		updated := strings.ReplaceAll(string(raw), u.old, u.new)
+		if err := os.WriteFile(p, []byte(updated), 0o644); err != nil {
+			fatal(err)
+		}
+	}
 }
 
 func fatal(err error) {
