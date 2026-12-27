@@ -1,0 +1,31 @@
+{
+  "image": "dgcosenza/casaos",
+  "upstream_name": "IceWhaleTech/CasaOS",
+  "upstream_license": "Apache-2.0",
+  "packaging_license": "MIT",
+  "upstream_version": "0.4.15",
+  "upstream_commit": "ba285cb8bddb85fbd93060b3a8b944f35dd7a7ad",
+  "changelog_version": "0.4.15",
+  "architectures": [
+    "linux/amd64",
+    "linux/arm64"
+  ],
+  "signed": true,
+  "slsa_provenance": true,
+  "components": {
+    "CasaOS": "0.4.15",
+    "CasaOS Commit": "ba285cb8bddb85fbd93060b3a8b944f35dd7a7ad",
+    "CasaOS-UI": "0.4.25",
+    "Go": "1.27.5",
+    "Base OS": "Debian 13 (trixie-slim)"
+  },
+  "base_image": "debian:trixie-slim",
+  "base_digest": "sha256:faa19aad47c2bab02ff384beff2e98af8a452d6a089015a639b502e123d48979",
+  "debian_version": "13",
+  "build_date": "2026-12-27",
+  "built_at_utc": "",
+  "image_digest": "",
+  "ghcr_digest": "",
+  "fixable_critical_high": 0,
+  "unfixed_cves": []
+}

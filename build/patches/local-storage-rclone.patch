@@ -1,0 +1,101 @@
+diff --git a/pkg/mount/dir.go b/pkg/mount/dir.go
+index 3a484c1..9e14a26 100644
+--- a/pkg/mount/dir.go
++++ b/pkg/mount/dir.go
+@@ -30,6 +30,6 @@ func (d *Dir) Attr(ctx context.Context, a *fuse.Attr) (err error) {
+ 	defer log.Trace(d, "")("attr=%+v, err=%v", a, &err)
+-	a.Valid = d.fsys.opt.AttrTimeout
++	a.Valid = time.Duration(d.fsys.opt.AttrTimeout)
+ 	a.Gid = d.VFS().Opt.GID
+ 	a.Uid = d.VFS().Opt.UID
+-	a.Mode = os.ModeDir | d.VFS().Opt.DirPerms
++	a.Mode = os.ModeDir | os.FileMode(d.VFS().Opt.DirPerms)
+ 	modTime := d.ModTime()
+@@ -77,3 +77,3 @@ func (d *Dir) Lookup(ctx context.Context, req *fuse.LookupRequest, resp *fuse.Lo
+ 	}
+-	resp.EntryValid = d.fsys.opt.AttrTimeout
++	resp.EntryValid = time.Duration(d.fsys.opt.AttrTimeout)
+ 	// Check the mnode to see if it has a fuse Node cached
+diff --git a/pkg/mount/file.go b/pkg/mount/file.go
+index ca09697..9104195 100644
+--- a/pkg/mount/file.go
++++ b/pkg/mount/file.go
+@@ -3,2 +3,3 @@ package mount
+ import (
++	"os"
+ 	"context"
+@@ -25,3 +26,3 @@ func (f *File) Attr(ctx context.Context, a *fuse.Attr) (err error) {
+ 	defer log.Trace(f, "")("a=%+v, err=%v", a, &err)
+-	a.Valid = f.fsys.opt.AttrTimeout
++	a.Valid = time.Duration(f.fsys.opt.AttrTimeout)
+ 	modTime := f.File.ModTime()
+@@ -31,3 +32,3 @@ func (f *File) Attr(ctx context.Context, a *fuse.Attr) (err error) {
+ 	a.Uid = f.VFS().Opt.UID
+-	a.Mode = f.VFS().Opt.FilePerms
++	a.Mode = os.FileMode(f.VFS().Opt.FilePerms)
+ 	a.Size = Size
+diff --git a/pkg/mount/rmount.go b/pkg/mount/rmount.go
+index 9a14154..83f44a8 100644
+--- a/pkg/mount/rmount.go
++++ b/pkg/mount/rmount.go
+@@ -4,2 +4,3 @@ import (
+ 	"fmt"
++	"time"
+ 
+@@ -93,3 +94,3 @@ func mountOptions(VFS *vfs.VFS, device string, opt *mountlib.Options) (options [
+ 	if opt.DaemonTimeout != 0 {
+-		options = append(options, fuse.DaemonTimeout(fmt.Sprint(int(opt.DaemonTimeout.Seconds()))))
++		options = append(options, fuse.DaemonTimeout(fmt.Sprint(int(time.Duration(opt.DaemonTimeout).Seconds()))))
+ 	}
+diff --git a/service/storage.go b/service/storage.go
+index 0f86588..8a9bdc7 100644
+--- a/service/storage.go
++++ b/service/storage.go
+@@ -6,3 +6,2 @@ import (
+ 	"log"
+-	"os"
+ 	"runtime"
+@@ -21,2 +20,3 @@ import (
+ 	"github.com/rclone/rclone/fs/rc"
++	"github.com/rclone/rclone/vfs"
+ 	"github.com/rclone/rclone/vfs/vfscommon"
+@@ -56,4 +56,4 @@ func (s *storageStruct) MountStorage(mountPoint, deviceName string) error {
+ 		MaxReadAhead:  128 * 1024,
+-		AttrTimeout:   1 * time.Second,
+-		DaemonWait:    60 * time.Second,
++		AttrTimeout:   fs.Duration(1 * time.Second),
++		DaemonWait:    fs.Duration(60 * time.Second),
+ 		NoAppleDouble: true,
+@@ -67,4 +67,4 @@ func (s *storageStruct) MountStorage(mountPoint, deviceName string) error {
+ 		NoSeek:             false,
+-		DirCacheTime:       5 * 60 * time.Second,
+-		PollInterval:       time.Minute,
++		DirCacheTime:       fs.Duration(5 * 60 * time.Second),
++		PollInterval:       fs.Duration(time.Minute),
+ 		ReadOnly:           false,
+@@ -73,7 +73,7 @@ func (s *storageStruct) MountStorage(mountPoint, deviceName string) error {
+ 		GID:                0,
+-		DirPerms:           os.FileMode(0777),
+-		FilePerms:          os.FileMode(0666),
++		DirPerms:           vfscommon.FileMode(0777),
++		FilePerms:          vfscommon.FileMode(0666),
+ 		CacheMode:          3,
+-		CacheMaxAge:        3600 * time.Second,
+-		CachePollInterval:  60 * time.Second,
++		CacheMaxAge:        fs.Duration(3600 * time.Second),
++		CachePollInterval:  fs.Duration(60 * time.Second),
+ 		ChunkSize:          128 * fs.Mebi,
+@@ -82,5 +82,5 @@ func (s *storageStruct) MountStorage(mountPoint, deviceName string) error {
+ 		CaseInsensitive:    runtime.GOOS == "windows" || runtime.GOOS == "darwin", // default to true on Windows and Mac, false otherwise
+-		WriteWait:          1000 * time.Millisecond,
+-		ReadWait:           20 * time.Millisecond,
+-		WriteBack:          5 * time.Second,
++		WriteWait:          fs.Duration(1000 * time.Millisecond),
++		ReadWait:           fs.Duration(20 * time.Millisecond),
++		WriteBack:          fs.Duration(5 * time.Second),
+ 		ReadAhead:          0 * fs.Mebi,
+@@ -90,3 +90,3 @@ func (s *storageStruct) MountStorage(mountPoint, deviceName string) error {
+ 
+-	mnt := mountlib.NewMountPoint(mount.MountFn, mountPoint, currentFS, &mountOptin, &vfsOpt)
++	mnt := mountlib.NewMountPoint(func(VFS *vfs.VFS, mp string, opt *mountlib.Options) (<-chan error, func() error, string, error) { ch, u, e := mount.MountFn(VFS, mp, opt); return ch, u, mp, e }, mountPoint, currentFS, &mountOptin, &vfsOpt)
+ 	_, err = mnt.Mount()

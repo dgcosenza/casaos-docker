@@ -1,0 +1,1107 @@
+diff --git a/api/app_management/openapi.yaml b/api/app_management/openapi.yaml
+index 3d336e2..af3d9ba 100644
+--- a/api/app_management/openapi.yaml
++++ b/api/app_management/openapi.yaml
+@@ -1440,3 +1440,3 @@ components:
+         name: types
+-        path: github.com/compose-spec/compose-go/types
++        path: github.com/compose-spec/compose-go/v2/types
+ 
+@@ -1594,3 +1594,3 @@ components:
+       description: |-
+-        See [Go Doc](https://pkg.go.dev/github.com/docker/compose/v2@v2.14.2/pkg/api#ContainerSummary) for the schema structure of `ContainerSummary`.
++        See [Go Doc](https://pkg.go.dev/github.com/docker/compose/v5@v2.14.2/pkg/api#ContainerSummary) for the schema structure of `ContainerSummary`.
+ 
+@@ -1599,3 +1599,3 @@ components:
+         name: api
+-        path: github.com/docker/compose/v2/pkg/api
++        path: github.com/docker/compose/v5/pkg/api
+ 
+diff --git a/model/manifest_adapter.go b/model/manifest_adapter.go
+index c837e2f..c88d0c0 100644
+--- a/model/manifest_adapter.go
++++ b/model/manifest_adapter.go
+@@ -10,3 +10,3 @@ import (
+ 	"github.com/IceWhaleTech/CasaOS-AppManagement/common"
+-	"github.com/compose-spec/compose-go/types"
++	"github.com/compose-spec/compose-go/v2/types"
+ 	"github.com/samber/lo"
+@@ -69,2 +69,8 @@ func (p *PathArray) ServiceVolumeConfigList() []types.ServiceVolumeConfig {
+ 
++func (p *PathArray) ToDeviceMappings() []types.DeviceMapping {
++	return lo.Map(*p, func(p PathMap, i int) types.DeviceMapping {
++		return types.DeviceMapping{Source: p.Path, Target: p.ContainerPath}
++	})
++}
++
+ func (p *PathArray) ToSlice() []string {
+@@ -140,4 +146,5 @@ func (c *CustomizationPostData) ComposeAppStoreInfo() codegen.ComposeAppStoreInf
+ func (c *CustomizationPostData) Services() types.Services {
++	name := strings.ToLower(c.ContainerName)
+ 	return types.Services{
+-		{
++		name: {
+ 			CapAdd:      c.CapAdd,
+@@ -145,6 +152,6 @@ func (c *CustomizationPostData) Services() types.Services {
+ 			CPUShares:   c.CPUShares,
+-			Devices:     c.Devices.ToSlice(),
++			Devices:     c.Devices.ToDeviceMappings(),
+ 			Environment: c.Envs.ToMappingWithEquals(),
+ 			Image:       c.Image,
+-			Name:        strings.ToLower(c.ContainerName),
++			Name:        name,
+ 			NetworkMode: c.NetworkModel,
+diff --git a/pkg/docker/auth.go b/pkg/docker/auth.go
+index acc7f8e..b9357e8 100644
+--- a/pkg/docker/auth.go
++++ b/pkg/docker/auth.go
+@@ -14,3 +14,3 @@ import (
+ 
+-	"github.com/docker/distribution/reference"
++	"github.com/distribution/reference"
+ )
+diff --git a/pkg/docker/container.go b/pkg/docker/container.go
+index e95d91a..46f3069 100644
+--- a/pkg/docker/container.go
++++ b/pkg/docker/container.go
+@@ -11,6 +11,6 @@ import (
+ 	"github.com/IceWhaleTech/CasaOS-Common/utils"
+-	"github.com/docker/docker/api/types"
+-	"github.com/docker/docker/api/types/container"
+-	"github.com/docker/docker/api/types/network"
+-	"github.com/docker/docker/client"
++	"github.com/moby/moby/api/types/container"
++	"github.com/moby/moby/api/types/image"
++	"github.com/moby/moby/api/types/network"
++	"github.com/moby/moby/client"
+ 	"github.com/samber/lo"
+@@ -18,3 +18,3 @@ import (
+ 
+-func ImageName(containerInfo *types.ContainerJSON) string {
++func ImageName(containerInfo *container.InspectResponse) string {
+ 	imageName := containerInfo.Config.Image
+@@ -28,4 +28,4 @@ func ImageName(containerInfo *types.ContainerJSON) string {
+ 
+-func Container(ctx context.Context, id string) (*types.ContainerJSON, error) {
+-	cli, err := client.NewClientWithOpts(client.FromEnv, client.WithAPIVersionNegotiation())
++func Container(ctx context.Context, id string) (*container.InspectResponse, error) {
++	cli, err := client.New(client.FromEnv)
+ 	if err != nil {
+@@ -35,3 +35,3 @@ func Container(ctx context.Context, id string) (*types.ContainerJSON, error) {
+ 
+-	containerInfo, err := cli.ContainerInspect(ctx, id)
++	res, err := cli.ContainerInspect(ctx, id, client.ContainerInspectOptions{})
+ 	if err != nil {
+@@ -40,3 +40,3 @@ func Container(ctx context.Context, id string) (*types.ContainerJSON, error) {
+ 
+-	return &containerInfo, nil
++	return &res.Container, nil
+ }
+@@ -55,7 +55,7 @@ func CloneContainer(ctx context.Context, id string, newName string) (string, err
+ 	config := runtimeConfig(containerInfo, imageInfo)
+-	hostConfig := hostConfig(containerInfo)
++	hc := hostConfig(containerInfo)
+ 	networkConfig := &network.NetworkingConfig{EndpointsConfig: containerInfo.NetworkSettings.Networks}
+-	simpleNetworkConfig := simpleNetworkConfig(networkConfig)
++	simpleNetCfg := simpleNetworkConfig(networkConfig)
+ 
+-	cli, err := client.NewClientWithOpts(client.FromEnv, client.WithAPIVersionNegotiation())
++	cli, err := client.New(client.FromEnv)
+ 	if err != nil {
+@@ -65,3 +65,8 @@ func CloneContainer(ctx context.Context, id string, newName string) (string, err
+ 
+-	newContainer, err := cli.ContainerCreate(ctx, config, hostConfig, simpleNetworkConfig, nil, newName)
++	newContainer, err := cli.ContainerCreate(ctx, client.ContainerCreateOptions{
++		Config:           config,
++		HostConfig:       hc,
++		NetworkingConfig: simpleNetCfg,
++		Name:             newName,
++	})
+ 	if err != nil {
+@@ -70,5 +75,5 @@ func CloneContainer(ctx context.Context, id string, newName string) (string, err
+ 
+-	if !(hostConfig.NetworkMode.IsHost()) {
+-		for k := range simpleNetworkConfig.EndpointsConfig {
+-			if err := cli.NetworkDisconnect(ctx, k, newContainer.ID, true); err != nil {
++	if !(hc.NetworkMode.IsHost()) {
++		for k := range simpleNetCfg.EndpointsConfig {
++			if _, err := cli.NetworkDisconnect(ctx, k, client.NetworkDisconnectOptions{Container: newContainer.ID, Force: true}); err != nil {
+ 				return newContainer.ID, err
+@@ -78,3 +83,3 @@ func CloneContainer(ctx context.Context, id string, newName string) (string, err
+ 		for k, v := range networkConfig.EndpointsConfig {
+-			if err := cli.NetworkConnect(ctx, k, newContainer.ID, v); err != nil {
++			if _, err := cli.NetworkConnect(ctx, k, client.NetworkConnectOptions{Container: newContainer.ID, EndpointConfig: v}); err != nil {
+ 				return newContainer.ID, err
+@@ -88,3 +93,3 @@ func CloneContainer(ctx context.Context, id string, newName string) (string, err
+ func RemoveContainer(ctx context.Context, id string) error {
+-	cli, err := client.NewClientWithOpts(client.FromEnv, client.WithAPIVersionNegotiation())
++	cli, err := client.New(client.FromEnv)
+ 	if err != nil {
+@@ -94,3 +99,4 @@ func RemoveContainer(ctx context.Context, id string) error {
+ 
+-	return cli.ContainerRemove(ctx, id, types.ContainerRemoveOptions{Force: true})
++	_, err = cli.ContainerRemove(ctx, id, client.ContainerRemoveOptions{Force: true})
++	return err
+ }
+@@ -98,3 +104,3 @@ func RemoveContainer(ctx context.Context, id string) error {
+ func RenameContainer(ctx context.Context, id string, name string) error {
+-	cli, err := client.NewClientWithOpts(client.FromEnv, client.WithAPIVersionNegotiation())
++	cli, err := client.New(client.FromEnv)
+ 	if err != nil {
+@@ -104,3 +110,4 @@ func RenameContainer(ctx context.Context, id string, name string) error {
+ 
+-	return cli.ContainerRename(ctx, id, name)
++	_, err = cli.ContainerRename(ctx, id, client.ContainerRenameOptions{NewName: name})
++	return err
+ }
+@@ -108,3 +115,3 @@ func RenameContainer(ctx context.Context, id string, name string) error {
+ func StartContainer(ctx context.Context, id string) error {
+-	cli, err := client.NewClientWithOpts(client.FromEnv, client.WithAPIVersionNegotiation())
++	cli, err := client.New(client.FromEnv)
+ 	if err != nil {
+@@ -114,3 +121,3 @@ func StartContainer(ctx context.Context, id string) error {
+ 
+-	containerInfo, err := cli.ContainerInspect(ctx, id)
++	res, err := cli.ContainerInspect(ctx, id, client.ContainerInspectOptions{})
+ 	if err != nil {
+@@ -119,4 +126,5 @@ func StartContainer(ctx context.Context, id string) error {
+ 
+-	if !containerInfo.State.Running {
+-		return cli.ContainerStart(ctx, id, types.ContainerStartOptions{})
++	if !res.Container.State.Running {
++		_, err = cli.ContainerStart(ctx, id, client.ContainerStartOptions{})
++		return err
+ 	}
+@@ -127,3 +135,3 @@ func StartContainer(ctx context.Context, id string) error {
+ func StopContainer(ctx context.Context, id string) error {
+-	cli, err := client.NewClientWithOpts(client.FromEnv, client.WithAPIVersionNegotiation())
++	cli, err := client.New(client.FromEnv)
+ 	if err != nil {
+@@ -133,3 +141,3 @@ func StopContainer(ctx context.Context, id string) error {
+ 
+-	containerInfo, err := cli.ContainerInspect(ctx, id)
++	res, err := cli.ContainerInspect(ctx, id, client.ContainerInspectOptions{})
+ 	if err != nil {
+@@ -138,4 +146,4 @@ func StopContainer(ctx context.Context, id string) error {
+ 
+-	if containerInfo.State.Running {
+-		if err := cli.ContainerStop(ctx, id, container.StopOptions{}); err != nil {
++	if res.Container.State.Running {
++		if _, err := cli.ContainerStop(ctx, id, client.ContainerStopOptions{}); err != nil {
+ 			return err
+@@ -152,3 +160,3 @@ func StopContainer(ctx context.Context, id string) error {
+ func WaitContainer(ctx context.Context, id string, condition container.WaitCondition) error {
+-	cli, err := client.NewClientWithOpts(client.FromEnv, client.WithAPIVersionNegotiation())
++	cli, err := client.New(client.FromEnv)
+ 	if err != nil {
+@@ -158,8 +166,8 @@ func WaitContainer(ctx context.Context, id string, condition container.WaitCondi
+ 
+-	wait, errChan := cli.ContainerWait(ctx, id, condition)
++	waitRes := cli.ContainerWait(ctx, id, client.ContainerWaitOptions{Condition: condition})
+ 	for {
+ 		select {
+-		case err := <-errChan:
++		case err := <-waitRes.Error:
+ 			return err
+-		case <-wait:
++		case <-waitRes.Result:
+ 			return nil
+@@ -169,5 +177,5 @@ func WaitContainer(ctx context.Context, id string, condition container.WaitCondi
+ 
+-func runtimeConfig(containerInfo *types.ContainerJSON, imageInfo *types.ImageInspect) *container.Config {
++func runtimeConfig(containerInfo *container.InspectResponse, imageInfo *image.InspectResponse) *container.Config {
+ 	config := containerInfo.Config
+-	hostConfig := containerInfo.HostConfig
++	hc := containerInfo.HostConfig
+ 	imageConfig := imageInfo.Config
+@@ -182,3 +190,3 @@ func runtimeConfig(containerInfo *types.ContainerJSON, imageInfo *types.ImageIns
+ 
+-	if hostConfig.NetworkMode.IsContainer() {
++	if hc.NetworkMode.IsContainer() {
+ 		config.Hostname = ""
+@@ -207,3 +215,3 @@ func runtimeConfig(containerInfo *types.ContainerJSON, imageInfo *types.ImageIns
+ 	for k := range config.ExposedPorts {
+-		if _, ok := imageConfig.ExposedPorts[k]; ok {
++		if _, ok := imageConfig.ExposedPorts[k.String()]; ok {
+ 			delete(config.ExposedPorts, k)
+@@ -213,2 +221,5 @@ func runtimeConfig(containerInfo *types.ContainerJSON, imageInfo *types.ImageIns
+ 	for p := range containerInfo.HostConfig.PortBindings {
++		if config.ExposedPorts == nil {
++			config.ExposedPorts = network.PortSet{}
++		}
+ 		config.ExposedPorts[p] = struct{}{}
+@@ -220,6 +231,6 @@ func runtimeConfig(containerInfo *types.ContainerJSON, imageInfo *types.ImageIns
+ 
+-func hostConfig(containerInfo *types.ContainerJSON) *container.HostConfig {
+-	hostConfig := containerInfo.HostConfig
++func hostConfig(containerInfo *container.InspectResponse) *container.HostConfig {
++	hc := containerInfo.HostConfig
+ 
+-	for i, link := range hostConfig.Links {
++	for i, link := range hc.Links {
+ 		name := link[0:strings.Index(link, ":")]
+@@ -227,6 +238,6 @@ func hostConfig(containerInfo *types.ContainerJSON) *container.HostConfig {
+ 
+-		hostConfig.Links[i] = fmt.Sprintf("%s:%s", name, alias)
++		hc.Links[i] = fmt.Sprintf("%s:%s", name, alias)
+ 	}
+ 
+-	return hostConfig
++	return hc
+ }
+diff --git a/pkg/docker/container_test.go b/pkg/docker/container_test.go
+index 34e3649..0460bdf 100644
+--- a/pkg/docker/container_test.go
++++ b/pkg/docker/container_test.go
+@@ -10,6 +10,6 @@ import (
+ 	"github.com/IceWhaleTech/CasaOS-Common/utils/random"
+-	"github.com/docker/docker/api/types"
+-	"github.com/docker/docker/api/types/container"
+-	"github.com/docker/docker/api/types/network"
+-	"github.com/docker/docker/client"
++	"github.com/moby/moby/api/types"
++	"github.com/moby/moby/api/types/container"
++	"github.com/moby/moby/api/types/network"
++	"github.com/moby/moby/client"
+ 	"github.com/samber/lo"
+diff --git a/pkg/docker/daemon.go b/pkg/docker/daemon.go
+index 3b0353f..d57ca45 100644
+--- a/pkg/docker/daemon.go
++++ b/pkg/docker/daemon.go
+@@ -5,3 +5,3 @@ import (
+ 
+-	"github.com/docker/docker/client"
++	"github.com/moby/moby/client"
+ )
+@@ -9,3 +9,3 @@ import (
+ func IsDaemonRunning() bool {
+-	cli, err := client.NewClientWithOpts(client.FromEnv, client.WithAPIVersionNegotiation())
++	cli, err := client.New(client.FromEnv)
+ 	if err != nil {
+@@ -15,3 +15,3 @@ func IsDaemonRunning() bool {
+ 
+-	_, err = cli.Ping(context.Background())
++	_, err = cli.Ping(context.Background(), client.PingOptions{})
+ 	return err == nil
+@@ -20,3 +20,3 @@ func IsDaemonRunning() bool {
+ func CurrentArchitecture() (string, error) {
+-	cli, err := client.NewClientWithOpts(client.FromEnv, client.WithAPIVersionNegotiation())
++	cli, err := client.New(client.FromEnv)
+ 	if err != nil {
+@@ -26,3 +26,3 @@ func CurrentArchitecture() (string, error) {
+ 
+-	ver, err := cli.ServerVersion(context.Background())
++	ver, err := cli.ServerVersion(context.Background(), client.ServerVersionOptions{})
+ 	if err != nil {
+diff --git a/pkg/docker/digest_test.go b/pkg/docker/digest_test.go
+index 399dd6f..5658ad6 100644
+--- a/pkg/docker/digest_test.go
++++ b/pkg/docker/digest_test.go
+@@ -11,4 +11,4 @@ import (
+ 	"github.com/docker/distribution/manifest/schema1"
+-	"github.com/docker/docker/api/types"
+-	"github.com/docker/docker/client"
++	"github.com/moby/moby/api/types"
++	"github.com/moby/moby/client"
+ 	"github.com/mitchellh/mapstructure"
+diff --git a/pkg/docker/image.go b/pkg/docker/image.go
+index 8f8899d..7f74f11 100644
+--- a/pkg/docker/image.go
++++ b/pkg/docker/image.go
+@@ -9,8 +9,8 @@ import (
+ 
+-	"github.com/docker/docker/api/types"
+-	"github.com/docker/docker/client"
++	"github.com/moby/moby/api/types/image"
++	"github.com/moby/moby/client"
+ )
+ 
+-func Image(ctx context.Context, imageName string) (*types.ImageInspect, error) {
+-	cli, err := client.NewClientWithOpts(client.FromEnv, client.WithAPIVersionNegotiation())
++func Image(ctx context.Context, imageName string) (*image.InspectResponse, error) {
++	cli, err := client.New(client.FromEnv)
+ 	if err != nil {
+@@ -20,3 +20,3 @@ func Image(ctx context.Context, imageName string) (*types.ImageInspect, error) {
+ 
+-	imageInfo, _, err := cli.ImageInspectWithRaw(ctx, imageName)
++	res, err := cli.ImageInspect(ctx, imageName)
+ 	if err != nil {
+@@ -25,3 +25,3 @@ func Image(ctx context.Context, imageName string) (*types.ImageInspect, error) {
+ 
+-	return &imageInfo, nil
++	return &res.InspectResponse, nil
+ }
+@@ -29,3 +29,3 @@ func Image(ctx context.Context, imageName string) (*types.ImageInspect, error) {
+ func PullImage(ctx context.Context, imageName string, handleOut func(io.ReadCloser)) error {
+-	cli, err := client.NewClientWithOpts(client.FromEnv, client.WithAPIVersionNegotiation())
++	cli, err := client.New(client.FromEnv)
+ 	if err != nil {
+@@ -58,3 +58,3 @@ func PullImage(ctx context.Context, imageName string, handleOut func(io.ReadClos
+ func HasNewImage(ctx context.Context, imageName string, currentImageID string) (bool, string, error) {
+-	cli, err := client.NewClientWithOpts(client.FromEnv, client.WithAPIVersionNegotiation())
++	cli, err := client.New(client.FromEnv)
+ 	if err != nil {
+@@ -64,3 +64,3 @@ func HasNewImage(ctx context.Context, imageName string, currentImageID string) (
+ 
+-	newImageInfo, _, err := cli.ImageInspectWithRaw(ctx, imageName)
++	newImageInfo, err := cli.ImageInspect(ctx, imageName)
+ 	if err != nil {
+diff --git a/pkg/docker/manifest.go b/pkg/docker/manifest.go
+index 3c17094..ff0148b 100644
+--- a/pkg/docker/manifest.go
++++ b/pkg/docker/manifest.go
+@@ -11,3 +11,3 @@ import (
+ 
+-	ref "github.com/docker/distribution/reference"
++	ref "github.com/distribution/reference"
+ )
+diff --git a/pkg/docker/registry.go b/pkg/docker/registry.go
+index 16ae5dd..b230fb4 100644
+--- a/pkg/docker/registry.go
++++ b/pkg/docker/registry.go
+@@ -6,3 +6,5 @@ package docker
+ import (
+-	"github.com/docker/docker/api/types"
++	"context"
++
++	"github.com/moby/moby/client"
+ )
+@@ -10,6 +12,6 @@ import (
+ // GetPullOptions creates a struct with all options needed for pulling images from a registry
+-func GetPullOptions(imageName string) (types.ImagePullOptions, error) {
++func GetPullOptions(imageName string) (client.ImagePullOptions, error) {
+ 	auth, err := EncodedAuth(imageName)
+ 	if err != nil {
+-		return types.ImagePullOptions{}, err
++		return client.ImagePullOptions{}, err
+ 	}
+@@ -17,8 +19,8 @@ func GetPullOptions(imageName string) (types.ImagePullOptions, error) {
+ 	if auth == "" {
+-		return types.ImagePullOptions{}, nil
++		return client.ImagePullOptions{}, nil
+ 	}
+ 
+-	return types.ImagePullOptions{
++	return client.ImagePullOptions{
+ 		RegistryAuth:  auth,
+-		PrivilegeFunc: func() (string, error) { return "", nil },
++		PrivilegeFunc: func(context.Context) (string, error) { return "", nil },
+ 	}, nil
+diff --git a/pkg/docker/trust.go b/pkg/docker/trust.go
+index 233ca05..4a271ba 100644
+--- a/pkg/docker/trust.go
++++ b/pkg/docker/trust.go
+@@ -16,3 +16,3 @@ import (
+ 	"github.com/docker/cli/cli/config/types"
+-	"github.com/docker/distribution/reference"
++	"github.com/distribution/reference"
+ )
+diff --git a/route/v1/docker.go b/route/v1/docker.go
+index 94b2322..9970496 100644
+--- a/route/v1/docker.go
++++ b/route/v1/docker.go
+@@ -23,4 +23,4 @@ import (
+ 	"github.com/IceWhaleTech/CasaOS-Common/utils/systemctl"
+-	"github.com/docker/docker/api/types"
+-	"github.com/docker/docker/errdefs"
++	"github.com/moby/moby/api/types/container"
++	"github.com/containerd/errdefs"
+ 	"github.com/gorilla/websocket"
+@@ -233,3 +233,3 @@ func UninstallApp(ctx echo.Context) error {
+ 	if err != nil {
+-		if _, ok := err.(errdefs.ErrNotFound); ok {
++		if errdefs.IsNotFound(err) {
+ 			return ctx.JSON(http.StatusNotFound, modelCommon.Result{Success: common_err.SERVICE_ERROR, Message: err.Error()})
+@@ -690,3 +690,3 @@ func pullAndInstall(ctx context.Context, imageName string, m *model.Customizatio
+ 
+-func uninstall(ctx context.Context, container *types.ContainerJSON, isDelete bool) error {
++func uninstall(ctx context.Context, ctr *container.InspectResponse, isDelete bool) error {
+ 	// step：停止容器
+@@ -697,3 +697,3 @@ func uninstall(ctx context.Context, container *types.ContainerJSON, isDelete boo
+ 
+-		if err := service.MyService.Docker().StopContainer(container.ID); err != nil {
++		if err := service.MyService.Docker().StopContainer(ctr.ID); err != nil {
+ 
+@@ -716,3 +716,3 @@ func uninstall(ctx context.Context, container *types.ContainerJSON, isDelete boo
+ 
+-		if err := service.MyService.Docker().RemoveContainer(container.ID, false); err != nil {
++		if err := service.MyService.Docker().RemoveContainer(ctr.ID, false); err != nil {
+ 			go service.PublishEventWrapper(ctx, common.EventTypeContainerRemoveError, map[string]string{
+@@ -733,4 +733,4 @@ func uninstall(ctx context.Context, container *types.ContainerJSON, isDelete boo
+ 
+-		if err := service.MyService.Docker().RemoveImage(container.Config.Image); err != nil {
+-			logger.Error("error when trying to remove docker image", zap.Error(err), zap.String("image", container.Config.Image))
++		if err := service.MyService.Docker().RemoveImage(ctr.Config.Image); err != nil {
++			logger.Error("error when trying to remove docker image", zap.Error(err), zap.String("image", ctr.Config.Image))
+ 
+@@ -746,7 +746,7 @@ func uninstall(ctx context.Context, container *types.ContainerJSON, isDelete boo
+ 
+-	if container.Config.Labels["origin"] != "custom" && isDelete {
++	if ctr.Config.Labels["origin"] != "custom" && isDelete {
+ 		// step: 删除文件夹
+-		for _, v := range container.Mounts {
+-			if strings.Contains(v.Source, container.Name) {
+-				path := filepath.Join(strings.Split(v.Source, container.Name)[0], container.Name)
++		for _, v := range ctr.Mounts {
++			if strings.Contains(v.Source, ctr.Name) {
++				path := filepath.Join(strings.Split(v.Source, ctr.Name)[0], ctr.Name)
+ 				if err := file.RMDir(path); err != nil {
+diff --git a/route/v2/compose_app.go b/route/v2/compose_app.go
+index 75dd67d..94becc4 100644
+--- a/route/v2/compose_app.go
++++ b/route/v2/compose_app.go
+@@ -14,3 +14,3 @@ import (
+ 	"github.com/IceWhaleTech/CasaOS-Common/utils/logger"
+-	"github.com/compose-spec/compose-go/types"
++	"github.com/compose-spec/compose-go/v2/types"
+ 	"github.com/labstack/echo/v4"
+@@ -712,3 +712,4 @@ func composeAppsWithStoreInfo(ctx context.Context, opts composeAppsWithStoreInfo
+ 		// TODO: This needs a re-design in future.
+-		composeAppWithStoreInfo.Status = &mainContainers[0].State
++		stateStr := string(mainContainers[0].State)
++		composeAppWithStoreInfo.Status = &stateStr
+ 
+diff --git a/route/v2/docker.go b/route/v2/docker.go
+index a1124b2..0637a08 100644
+--- a/route/v2/docker.go
++++ b/route/v2/docker.go
+@@ -12,3 +12,3 @@ import (
+ 	"github.com/IceWhaleTech/CasaOS-Common/utils/logger"
+-	"github.com/docker/docker/errdefs"
++	"github.com/containerd/errdefs"
+ 	"github.com/labstack/echo/v4"
+@@ -39,3 +39,3 @@ func (a *AppManagement) RecreateContainerByID(ctx echo.Context, id codegen.Conta
+ 		message := err.Error()
+-		if _, ok := err.(errdefs.ErrNotFound); ok {
++		if errdefs.IsNotFound(err) {
+ 			return ctx.JSON(http.StatusNotFound, codegen.ResponseNotFound{Message: &message})
+diff --git a/service/app.go b/service/app.go
+index c60e412..eeaf915 100644
+--- a/service/app.go
++++ b/service/app.go
+@@ -6,4 +6,4 @@ import (
+ 	"github.com/IceWhaleTech/CasaOS-Common/utils/logger"
+-	"github.com/compose-spec/compose-go/loader"
+-	"github.com/compose-spec/compose-go/types"
++	"github.com/compose-spec/compose-go/v2/loader"
++	"github.com/compose-spec/compose-go/v2/types"
+ )
+diff --git a/service/appstore_management.go b/service/appstore_management.go
+index 494fc14..e0c4093 100644
+--- a/service/appstore_management.go
++++ b/service/appstore_management.go
+@@ -17,3 +17,3 @@ import (
+ 	"github.com/bluele/gcache"
+-	"github.com/docker/docker/client"
++	"github.com/moby/moby/client"
+ 	"github.com/samber/lo"
+@@ -558,3 +558,3 @@ func (a *AppStoreManagement) IsUpdateAvailableWith(composeApp *ComposeApp, store
+ 		ctx := context.Background()
+-		cli, clientErr := client.NewClientWithOpts(client.FromEnv, client.WithAPIVersionNegotiation())
++		cli, clientErr := client.New(client.FromEnv)
+ 		if clientErr != nil {
+@@ -571,3 +571,3 @@ func (a *AppStoreManagement) IsUpdateAvailableWith(composeApp *ComposeApp, store
+ 
+-		imageInfo, _, clientErr := cli.ImageInspectWithRaw(ctx, image)
++		imageInfo, clientErr := cli.ImageInspect(ctx, image)
+ 		if clientErr != nil {
+diff --git a/service/compose_app.go b/service/compose_app.go
+index 3e22310..a28dccf 100644
+--- a/service/compose_app.go
++++ b/service/compose_app.go
+@@ -27,9 +27,8 @@ import (
+ 	"github.com/IceWhaleTech/CasaOS-Common/utils/random"
+-	"github.com/compose-spec/compose-go/cli"
+-	"github.com/compose-spec/compose-go/loader"
+-	"github.com/compose-spec/compose-go/types"
+-	composeCmd "github.com/docker/compose/v2/cmd/compose"
++	"github.com/compose-spec/compose-go/v2/cli"
++	"github.com/compose-spec/compose-go/v2/loader"
++	"github.com/compose-spec/compose-go/v2/types"
+ 
+-	"github.com/docker/compose/v2/cmd/formatter"
+-	"github.com/docker/compose/v2/pkg/api"
++	"github.com/docker/compose/v5/cmd/formatter"
++	"github.com/docker/compose/v5/pkg/api"
+ 	"github.com/go-resty/resty/v2"
+@@ -197,4 +196,4 @@ func (a *ComposeApp) Update(ctx context.Context) error {
+ 
+-	localComposeAppServices := lo.Map(a.Services, func(service types.ServiceConfig, i int) string { return service.Name })
+-	storeComposeAppServices := lo.Map(storeComposeApp.Services, func(service types.ServiceConfig, i int) string { return service.Name })
++	localComposeAppServices := lo.Keys(a.Services)
++	storeComposeAppServices := lo.Keys(storeComposeApp.Services)
+ 
+@@ -211,4 +210,7 @@ func (a *ComposeApp) Update(ctx context.Context) error {
+ 
+-	for _, service := range storeComposeApp.Services {
+-		localComposeAppService := a.App(service.Name)
++	for name, service := range storeComposeApp.Services {
++		localSvc, ok := a.Services[name]
++		if !ok {
++			continue
++		}
+ 
+@@ -218,5 +220,6 @@ func (a *ComposeApp) Update(ctx context.Context) error {
+ 			} else {
+-				localComposeAppService.Image = service.Image
++				localSvc.Image = service.Image
+ 			}
+ 		}
++		a.Services[name] = localSvc
+ 	}
+@@ -265,6 +268,4 @@ func (a *ComposeApp) App(name string) *App {
+ 
+-	for i, service := range a.Services {
+-		if service.Name == name {
+-			return (*App)(&a.Services[i])
+-		}
++	if service, ok := a.Services[name]; ok {
++		return (*App)(&service)
+ 	}
+@@ -277,4 +278,5 @@ func (a *ComposeApp) Apps() map[string]*App {
+ 
+-	for i, service := range a.Services {
+-		apps[service.Name] = (*App)(&a.Services[i])
++	for name, service := range a.Services {
++		svc := service
++		apps[name] = (*App)(&svc)
+ 	}
+@@ -332,3 +334,6 @@ func (a *ComposeApp) Pull(ctx context.Context) error {
+ 
+-	for i, app := range a.Services {
++	idx := 0
++	for _, app := range a.Services {
++		idx++
++		curIdx := idx
+ 		if err := func() error {
+@@ -343,3 +348,3 @@ func (a *ComposeApp) Pull(ctx context.Context) error {
+ 			if err := docker.PullImage(ctx, app.Image, func(out io.ReadCloser) {
+-				pullImageProgress(ctx, out, "INSTALL", serviceNum, i+1)
++				pullImageProgress(ctx, out, "INSTALL", serviceNum, curIdx)
+ 			}); err != nil {
+@@ -372,3 +377,3 @@ func (a *ComposeApp) injectEnvVariableToComposeApp() {
+ 
+-func (a *ComposeApp) Up(ctx context.Context, service api.Service) error {
++func (a *ComposeApp) Up(ctx context.Context, service api.Compose) error {
+ 	a.injectEnvVariableToComposeApp()
+@@ -377,4 +382,3 @@ func (a *ComposeApp) Up(ctx context.Context, service api.Service) error {
+ 		Start: api.StartOptions{
+-			CascadeStop: true,
+-			Wait:        true,
++			Wait: true,
+ 		},
+@@ -387,5 +391,5 @@ func (a *ComposeApp) Up(ctx context.Context, service api.Service) error {
+ 
+-func (a *ComposeApp) UpWithCheckRequire(ctx context.Context, service api.Service) error {
++func (a *ComposeApp) UpWithCheckRequire(ctx context.Context, service api.Compose) error {
+ 	// prepare source path for volumes if not exist
+-	for i, app := range a.Services {
++	for name, app := range a.Services {
+ 		for _, volume := range app.Volumes {
+@@ -406,5 +410,5 @@ func (a *ComposeApp) UpWithCheckRequire(ctx context.Context, service api.Service
+ 		// check if each required device exists
+-		deviceMapFiltered := []string{}
++		deviceMapFiltered := []types.DeviceMapping{}
+ 		for _, deviceMap := range app.Devices {
+-			devicePath := strings.SplitN(deviceMap, ":", 2)[0]
++			devicePath := deviceMap.Source
+ 			if file.CheckNotExist(devicePath) {
+@@ -415,3 +419,4 @@ func (a *ComposeApp) UpWithCheckRequire(ctx context.Context, service api.Service
+ 		}
+-		a.Services[i].Devices = deviceMapFiltered
++		app.Devices = deviceMapFiltered
++		a.Services[name] = app
+ 	}
+@@ -485,3 +490,3 @@ func (a *ComposeApp) PullAndApply(ctx context.Context, newComposeYAML []byte) er
+ 
+-func (a *ComposeApp) Create(ctx context.Context, options api.CreateOptions, service api.Service) error {
++func (a *ComposeApp) Create(ctx context.Context, options api.CreateOptions, service api.Compose) error {
+ 	a.injectEnvVariableToComposeApp()
+@@ -508,3 +513,3 @@ func (a *ComposeApp) PullAndInstall(ctx context.Context) error {
+ 
+-		for i, app := range a.Services {
++		for name, app := range a.Services {
+ 			// prepare source path for volumes if not exist
+@@ -526,5 +531,5 @@ func (a *ComposeApp) PullAndInstall(ctx context.Context) error {
+ 			// check if each required device exists
+-			deviceMapFiltered := []string{}
++			deviceMapFiltered := []types.DeviceMapping{}
+ 			for _, deviceMap := range app.Devices {
+-				devicePath := strings.SplitN(deviceMap, ":", 2)[0]
++				devicePath := deviceMap.Source
+ 				if file.CheckNotExist(devicePath) {
+@@ -535,3 +540,4 @@ func (a *ComposeApp) PullAndInstall(ctx context.Context) error {
+ 			}
+-			a.Services[i].Devices = deviceMapFiltered
++			app.Devices = deviceMapFiltered
++			a.Services[name] = app
+ 		}
+@@ -555,4 +561,3 @@ func (a *ComposeApp) PullAndInstall(ctx context.Context) error {
+ 	if err := service.Start(ctx, a.Name, api.StartOptions{
+-		CascadeStop: true,
+-		Wait:        true,
++		Wait: true,
+ 	}); err != nil {
+@@ -722,4 +727,3 @@ func (a *ComposeApp) SetStatus(ctx context.Context, status codegen.RequestCompos
+ 			if err := service.Start(ctx, a.Name, api.StartOptions{
+-				CascadeStop: true,
+-				Wait:        true,
++				Wait: true,
+ 			}); err != nil {
+@@ -780,3 +784,3 @@ func (a *ComposeApp) Logs(ctx context.Context, lines int) ([]byte, error) {
+ 		Project:  (*codegen.ComposeApp)(a),
+-		Services: lo.Map(a.Services, func(s types.ServiceConfig, i int) string { return s.Name }),
++		Services: lo.Keys(a.Services),
+ 		Follow:   false,
+@@ -943,4 +947,5 @@ func removeRuntime(a *ComposeApp) {
+ 		if len(*gpuCache) == 0 {
+-			for i := range a.Services {
+-				a.Services[i].Runtime = ""
++			for k, svc := range a.Services {
++				svc.Runtime = ""
++				a.Services[k] = svc
+ 			}
+@@ -961,3 +966,4 @@ func NewComposeAppFromYAML(yaml []byte, skipInterpolation, skipValidation bool)
+ 
+-	project, err := loader.Load(
++	project, err := loader.LoadWithContext(
++		context.Background(),
+ 		types.ConfigDetails{
+@@ -1036,7 +1042,8 @@ func NewComposeAppFromYAML(yaml []byte, skipInterpolation, skipValidation bool)
+ 	if err == nil && storeInfo != nil && storeInfo.Icon != "" {
+-		for i := range composeApp.Services {
+-			if composeApp.Services[i].Labels == nil {
+-				composeApp.Services[i].Labels = map[string]string{}
++		for k, svc := range composeApp.Services {
++			if svc.Labels == nil {
++				svc.Labels = map[string]string{}
+ 			}
+-			composeApp.Services[i].Labels[v1.V1LabelIcon] = storeInfo.Icon
++			svc.Labels[v1.V1LabelIcon] = storeInfo.Icon
++			composeApp.Services[k] = svc
+ 		}
+diff --git a/service/compose_service.go b/service/compose_service.go
+index aeccfac..68fa50b 100644
+--- a/service/compose_service.go
++++ b/service/compose_service.go
+@@ -17,5 +17,5 @@ import (
+ 	"github.com/docker/cli/cli/flags"
+-	"github.com/docker/compose/v2/pkg/api"
+-	"github.com/docker/compose/v2/pkg/compose"
+-	"github.com/docker/docker/client"
++	"github.com/docker/compose/v5/pkg/api"
++	"github.com/docker/compose/v5/pkg/compose"
++	"github.com/moby/moby/client"
+ 
+@@ -209,3 +209,3 @@ func baseInterpolationMap() map[string]string {
+ 
+-func apiService() (api.Service, client.APIClient, error) {
++func apiService() (api.Compose, client.APIClient, error) {
+ 	dockerCli, err := command.NewDockerCli()
+@@ -219,6 +219,11 @@ func apiService() (api.Service, client.APIClient, error) {
+ 
+-	return compose.NewComposeService(dockerCli), dockerCli.Client(), nil
++	svc, err := compose.NewComposeService(dockerCli)
++	if err != nil {
++		return nil, nil, err
++	}
++
++	return svc, dockerCli.Client(), nil
+ }
+ 
+-func ApiService() (api.Service, client.APIClient, error) {
++func ApiService() (api.Compose, client.APIClient, error) {
+ 	return apiService()
+diff --git a/service/container.go b/service/container.go
+index 84b4748..45ae22f 100644
+--- a/service/container.go
++++ b/service/container.go
+@@ -31,9 +31,7 @@ import (
+ 
+-	"github.com/docker/docker/api/types"
+-	"github.com/docker/docker/api/types/container"
+-	"github.com/docker/docker/api/types/filters"
+-	"github.com/docker/docker/api/types/mount"
+-	"github.com/docker/docker/api/types/network"
+-	client2 "github.com/docker/docker/client"
+-	"github.com/docker/go-connections/nat"
++	"github.com/moby/moby/api/types/container"
++	"github.com/moby/moby/api/types/mount"
++	"github.com/moby/moby/api/types/network"
++	"github.com/moby/moby/api/types/system"
++	client2 "github.com/moby/moby/client"
+ )
+@@ -57,7 +55,7 @@ type DockerService interface {
+ 	CreateContainer(m model.CustomizationPostData, id string) (containerID string, err error)
+-	CreateContainerShellSession(container, row, col string) (hr types.HijackedResponse, err error)
+-	DescribeContainer(ctx context.Context, name string) (*types.ContainerJSON, error)
+-	GetContainer(id string) (types.Container, error)
++	CreateContainerShellSession(container, row, col string) (hr client2.HijackedResponse, err error)
++	DescribeContainer(ctx context.Context, name string) (*container.InspectResponse, error)
++	GetContainer(id string) (container.Summary, error)
+ 	GetContainerAppList(name, image, state *string) (*[]model.MyAppList, *[]model.MyAppList)
+-	GetContainerByName(name string) (*types.Container, error)
++	GetContainerByName(name string) (*container.Summary, error)
+ 	GetContainerLog(name string) ([]byte, error)
+@@ -71,6 +69,6 @@ type DockerService interface {
+ 	// network
+-	GetNetworkList() []types.NetworkResource
++	GetNetworkList() []network.Summary
+ 
+ 	// docker server
+-	GetServerInfo() (types.Info, error)
++	GetServerInfo() (system.Info, error)
+ }
+@@ -81,3 +79,3 @@ type dockerService struct{}
+ func getContainerStats() {
+-	cli, err := client2.NewClientWithOpts(client2.FromEnv, client2.WithAPIVersionNegotiation())
++	cli, err := client2.New(client2.FromEnv)
+ 	if err != nil {
+@@ -90,3 +88,3 @@ func getContainerStats() {
+ 
+-	containers, err := cli.ContainerList(context.Background(), types.ContainerListOptions{All: true})
++	listRes, err := cli.ContainerList(context.Background(), client2.ContainerListOptions{All: true})
+ 	if err != nil {
+@@ -94,5 +92,6 @@ func getContainerStats() {
+ 	}
++	containers := listRes.Items
+ 	for i := 0; i < 100; i++ {
+ 		if i%10 == 0 {
+-			containers, err = cli.ContainerList(context.Background(), types.ContainerListOptions{All: true})
++			listRes, err = cli.ContainerList(context.Background(), client2.ContainerListOptions{All: true})
+ 			if err != nil {
+@@ -101,2 +100,3 @@ func getContainerStats() {
+ 			}
++			containers = listRes.Items
+ 		}
+@@ -117,5 +117,5 @@ func getContainerStats() {
+ 			wg.Add(1)
+-			go func(v types.Container, i int) {
++			go func(v container.Summary, i int) {
+ 				defer wg.Done()
+-				stats, err := cli.ContainerStatsOneShot(ctx, v.ID)
++				stats, err := cli.ContainerStats(ctx, v.ID, client2.ContainerStatsOptions{Stream: false})
+ 				if err != nil {
+@@ -226,8 +226,8 @@ func (ds *dockerService) CheckContainerHealth(id string) (bool, error) {
+ // 获取我的应用列表
+-func (ds *dockerService) GetContainer(id string) (types.Container, error) {
++func (ds *dockerService) GetContainer(id string) (container.Summary, error) {
+ 	// 获取docker应用
+-	cli, err := client2.NewClientWithOpts(client2.FromEnv, client2.WithAPIVersionNegotiation())
++	cli, err := client2.New(client2.FromEnv)
+ 	if err != nil {
+ 		logger.Error("Failed to init client", zap.Any("err", err))
+-		return types.Container{}, err
++		return container.Summary{}, err
+ 	}
+@@ -235,14 +235,13 @@ func (ds *dockerService) GetContainer(id string) (types.Container, error) {
+ 
+-	filters := filters.NewArgs()
+-	filters.Add("id", id)
+-	containers, err := cli.ContainerList(context.Background(), types.ContainerListOptions{All: true, Filters: filters})
++	filter := make(client2.Filters).Add("id", id)
++	listRes, err := cli.ContainerList(context.Background(), client2.ContainerListOptions{All: true, Filters: filter})
+ 	if err != nil {
+ 		logger.Error("Failed to get container_list", zap.Any("err", err))
+-		return types.Container{}, err
++		return container.Summary{}, err
+ 	}
+ 
+-	if len(containers) > 0 {
+-		return containers[0], nil
++	if len(listRes.Items) > 0 {
++		return listRes.Items[0], nil
+ 	}
+-	return types.Container{}, nil
++	return container.Summary{}, nil
+ }
+@@ -251,12 +250,9 @@ func (ds *dockerService) GetContainer(id string) (types.Container, error) {
+ func (ds *dockerService) GetContainerAppList(name, image, state *string) (*[]model.MyAppList, *[]model.MyAppList) {
+-	cli, err := client2.NewClientWithOpts(client2.FromEnv, client2.WithAPIVersionNegotiation(), client2.WithTimeout(time.Second*5))
++	cli, err := client2.New(client2.FromEnv)
+ 	if err != nil {
+ 		logger.Error("Failed to init client", zap.Any("err", err))
++		return &[]model.MyAppList{}, &[]model.MyAppList{}
+ 	}
+ 	defer cli.Close()
+-	// fts := filters.NewArgs()
+-	// fts.Add("label", "casaos=casaos")
+-	// fts.Add("label", "casaos")
+-	// fts.Add("casaos", "casaos")
+-	containers, err := cli.ContainerList(context.Background(), types.ContainerListOptions{All: true})
++	listRes, err := cli.ContainerList(context.Background(), client2.ContainerListOptions{All: true})
+ 	if err != nil {
+@@ -264,2 +260,3 @@ func (ds *dockerService) GetContainerAppList(name, image, state *string) (*[]mod
+ 	}
++	containers := listRes.Items
+ 	// 获取本地数据库应用
+@@ -285,3 +282,3 @@ func (ds *dockerService) GetContainerAppList(name, image, state *string) (*[]mod
+ 		if state != nil && len(*state) > 0 {
+-			if m.State != *state {
++			if string(m.State) != *state {
+ 				continue
+@@ -308,3 +305,3 @@ func (ds *dockerService) GetContainerAppList(name, image, state *string) (*[]mod
+ 				Icon:       icon,
+-				State:      m.State,
++				State:      string(m.State),
+ 				CustomID:   m.Labels["custom_id"],
+@@ -326,3 +323,3 @@ func (ds *dockerService) GetContainerAppList(name, image, state *string) (*[]mod
+ 				Icon:     "",
+-				State:    m.State,
++				State:    string(m.State),
+ 				CustomID: m.ID,
+@@ -344,6 +341,6 @@ func (ds *dockerService) GetContainerAppList(name, image, state *string) (*[]mod
+ 
+-func (ds *dockerService) CreateContainerShellSession(container, row, col string) (types.HijackedResponse, error) {
+-	cli, err := client2.NewClientWithOpts(client2.FromEnv, client2.WithAPIVersionNegotiation())
++func (ds *dockerService) CreateContainerShellSession(containerID, row, col string) (client2.HijackedResponse, error) {
++	cli, err := client2.New(client2.FromEnv)
+ 	if err != nil {
+-		return types.HijackedResponse{}, err
++		return client2.HijackedResponse{}, err
+ 	}
+@@ -351,3 +348,3 @@ func (ds *dockerService) CreateContainerShellSession(container, row, col string)
+ 	ctx := context.Background()
+-	ir, err := cli.ContainerExecCreate(ctx, container, types.ExecConfig{
++	ir, err := cli.ExecCreate(ctx, containerID, client2.ExecCreateOptions{
+ 		AttachStdin:  true,
+@@ -357,9 +354,10 @@ func (ds *dockerService) CreateContainerShellSession(container, row, col string)
+ 		Cmd:          []string{"/bin/sh"},
+-		Tty:          true,
++		TTY:          true,
+ 	})
+ 	if err != nil {
+-		return types.HijackedResponse{}, err
++		return client2.HijackedResponse{}, err
+ 	}
+ 
+-	return cli.ContainerExecAttach(ctx, ir.ID, types.ExecStartCheck{Detach: false, Tty: true})
++	res, err := cli.ExecAttach(ctx, ir.ID, client2.ExecAttachOptions{TTY: true})
++	return res.HijackedResponse, err
+ }
+@@ -379,3 +377,3 @@ func (ds *dockerService) CreateContainer(m model.CustomizationPostData, id strin
+ 
+-	cli, err := client2.NewClientWithOpts(client2.FromEnv, client2.WithAPIVersionNegotiation())
++	cli, err := client2.New(client2.FromEnv)
+ 	if err != nil {
+@@ -385,4 +383,4 @@ func (ds *dockerService) CreateContainer(m model.CustomizationPostData, id strin
+ 	defer cli.Close()
+-	ports := make(nat.PortSet)
+-	portMaps := make(nat.PortMap)
++	ports := make(network.PortSet)
++	portMaps := make(network.PortMap)
+ 
+@@ -401,5 +399,9 @@ func (ds *dockerService) CreateContainer(m model.CustomizationPostData, id strin
+ 			if tContainer > 0 {
+-				ports[nat.Port(portMap.ContainerPort+"/"+p)] = struct{}{}
++				np, perr := network.ParsePort(portMap.ContainerPort + "/" + p)
++				if perr != nil {
++					continue
++				}
++				ports[np] = struct{}{}
+ 				if m.NetworkModel != "host" {
+-					portMaps[nat.Port(portMap.ContainerPort+"/"+p)] = []nat.PortBinding{{HostPort: portMap.CommendPort}}
++					portMaps[np] = []network.PortBinding{{HostPort: portMap.CommendPort}}
+ 				}
+@@ -482,3 +484,3 @@ func (ds *dockerService) CreateContainer(m model.CustomizationPostData, id strin
+ 	if len(m.Restart) > 0 {
+-		rp.Name = m.Restart
++		rp.Name = container.RestartPolicyMode(m.Restart)
+ 	}
+@@ -499,3 +501,3 @@ func (ds *dockerService) CreateContainer(m model.CustomizationPostData, id strin
+ 
+-	info, err := cli.ContainerInspect(context.Background(), id)
++	inspectRes, err := cli.ContainerInspect(context.Background(), id, client2.ContainerInspectOptions{})
+ 	hostConfig := &container.HostConfig{}
+@@ -504,7 +506,4 @@ func (ds *dockerService) CreateContainer(m model.CustomizationPostData, id strin
+ 	if err == nil {
+-		// info.HostConfig = &container.HostConfig{}
+-		// info.Config = &container.Config{}
+-		// info.NetworkSettings = &types.NetworkSettings{}
+-		hostConfig = info.HostConfig
+-		config = info.Config
++		hostConfig = inspectRes.Container.HostConfig
++		config = inspectRes.Container.Config
+ 		if config.Labels["casaos"] == "casaos" {
+@@ -550,8 +549,8 @@ func (ds *dockerService) CreateContainer(m model.CustomizationPostData, id strin
+ 	//}
+-	containerDb, err := cli.ContainerCreate(context.Background(),
+-		config,
+-		hostConfig,
+-		&network.NetworkingConfig{EndpointsConfig: map[string]*network.EndpointSettings{m.NetworkModel: {NetworkID: "", Aliases: []string{}}}},
+-		nil,
+-		m.ContainerName)
++	containerDb, err := cli.ContainerCreate(context.Background(), client2.ContainerCreateOptions{
++		Config:           config,
++		HostConfig:       hostConfig,
++		NetworkingConfig: &network.NetworkingConfig{EndpointsConfig: map[string]*network.EndpointSettings{m.NetworkModel: {NetworkID: "", Aliases: []string{}}}},
++		Name:             m.ContainerName,
++	})
+ 	if err != nil {
+@@ -788,3 +787,3 @@ func (ds *dockerService) StartContainer(name string) error {
+ func (ds *dockerService) GetContainerLog(name string) ([]byte, error) {
+-	cli, err := client2.NewClientWithOpts(client2.FromEnv, client2.WithAPIVersionNegotiation())
++	cli, err := client2.New(client2.FromEnv)
+ 	if err != nil {
+@@ -793,4 +792,3 @@ func (ds *dockerService) GetContainerLog(name string) ([]byte, error) {
+ 	defer cli.Close()
+-	// body, err := cli.ContainerAttach(context.Background(), name, types.ContainerAttachOptions{Logs: true, Stream: false, Stdin: false, Stdout: false, Stderr: false})
+-	body, err := cli.ContainerLogs(context.Background(), name, types.ContainerLogsOptions{ShowStdout: true, ShowStderr: true})
++	body, err := cli.ContainerLogs(context.Background(), name, client2.ContainerLogsOptions{ShowStdout: true, ShowStderr: true})
+ 	if err != nil {
+@@ -807,15 +805,17 @@ func (ds *dockerService) GetContainerLog(name string) ([]byte, error) {
+ 
+-func (ds *dockerService) GetContainerByName(name string) (*types.Container, error) {
+-	cli, _ := client2.NewClientWithOpts(client2.FromEnv, client2.WithAPIVersionNegotiation())
++func (ds *dockerService) GetContainerByName(name string) (*container.Summary, error) {
++	cli, err := client2.New(client2.FromEnv)
++	if err != nil {
++		return &container.Summary{}, err
++	}
+ 	defer cli.Close()
+-	filter := filters.NewArgs()
+-	filter.Add("name", name)
+-	containers, err := cli.ContainerList(context.Background(), types.ContainerListOptions{All: true, Filters: filter})
++	filter := make(client2.Filters).Add("name", name)
++	listRes, err := cli.ContainerList(context.Background(), client2.ContainerListOptions{All: true, Filters: filter})
+ 	if err != nil {
+-		return &types.Container{}, err
++		return &container.Summary{}, err
+ 	}
+-	if len(containers) == 0 {
+-		return &types.Container{}, errors.New("not found")
++	if len(listRes.Items) == 0 {
++		return &container.Summary{}, errors.New("not found")
+ 	}
+-	return &containers[0], nil
++	return &listRes.Items[0], nil
+ }
+@@ -823,3 +823,3 @@ func (ds *dockerService) GetContainerByName(name string) (*types.Container, erro
+ // 获取容器详情
+-func (ds *dockerService) DescribeContainer(ctx context.Context, nameOrID string) (*types.ContainerJSON, error) {
++func (ds *dockerService) DescribeContainer(ctx context.Context, nameOrID string) (*container.InspectResponse, error) {
+ 	return docker.Container(ctx, nameOrID)
+@@ -836,13 +836,16 @@ func (ds *dockerService) RenameContainer(name, id string) (err error) {
+ // 获取网络列表
+-func (ds *dockerService) GetNetworkList() []types.NetworkResource {
+-	cli, _ := client2.NewClientWithOpts(client2.FromEnv, client2.WithAPIVersionNegotiation())
++func (ds *dockerService) GetNetworkList() []network.Summary {
++	cli, err := client2.New(client2.FromEnv)
++	if err != nil {
++		return nil
++	}
+ 	defer cli.Close()
+-	networks, _ := cli.NetworkList(context.Background(), types.NetworkListOptions{})
+-	return networks
++	networks, _ := cli.NetworkList(context.Background(), client2.NetworkListOptions{})
++	return networks.Items
+ }
+ 
+-func (ds *dockerService) GetServerInfo() (types.Info, error) {
+-	cli, err := client2.NewClientWithOpts(client2.FromEnv, client2.WithAPIVersionNegotiation())
++func (ds *dockerService) GetServerInfo() (system.Info, error) {
++	cli, err := client2.New(client2.FromEnv)
+ 	if err != nil {
+-		return types.Info{}, err
++		return system.Info{}, err
+ 	}
+@@ -850,3 +853,4 @@ func (ds *dockerService) GetServerInfo() (types.Info, error) {
+ 
+-	return cli.Info(context.Background())
++	res, err := cli.Info(context.Background(), client2.InfoOptions{})
++	return res.Info, err
+ }
+@@ -857,3 +861,3 @@ func NewDockerService() DockerService {
+ 
+-func getV1AppStoreID(m *types.Container) uint {
++func getV1AppStoreID(m *container.Summary) uint {
+ 	if appStoreIDString, ok := m.Labels[common.ContainerLabelV1AppStoreID]; ok {
+diff --git a/service/image.go b/service/image.go
+index 491ace7..254a48e 100644
+--- a/service/image.go
++++ b/service/image.go
+@@ -12,6 +12,4 @@ import (
+ 	"github.com/IceWhaleTech/CasaOS-Common/utils/logger"
+-	"github.com/docker/docker/api/types"
+-	"github.com/docker/docker/api/types/filters"
+-	client2 "github.com/docker/docker/client"
+-	"github.com/docker/docker/pkg/jsonmessage"
++	"github.com/moby/moby/api/types/jsonstream"
++	client2 "github.com/moby/moby/client"
+ 	"go.uber.org/zap"
+@@ -21,3 +19,3 @@ import (
+ func (ds *dockerService) IsExistImage(imageName string) bool {
+-	cli, err := client2.NewClientWithOpts(client2.FromEnv, client2.WithAPIVersionNegotiation())
++	cli, err := client2.New(client2.FromEnv)
+ 	if err != nil {
+@@ -26,8 +24,7 @@ func (ds *dockerService) IsExistImage(imageName string) bool {
+ 	defer cli.Close()
+-	filter := filters.NewArgs()
+-	filter.Add("reference", imageName)
++	filter := make(client2.Filters).Add("reference", imageName)
+ 
+-	list, err := cli.ImageList(context.Background(), types.ImageListOptions{Filters: filter})
++	list, err := cli.ImageList(context.Background(), client2.ImageListOptions{Filters: filter})
+ 
+-	if err == nil && len(list) > 0 {
++	if err == nil && len(list.Items) > 0 {
+ 		return true
+@@ -135,3 +132,3 @@ func (ds *dockerService) PullLatestImage(ctx context.Context, imageName string)
+ func (ds *dockerService) RemoveImage(name string) error {
+-	cli, err := client2.NewClientWithOpts(client2.FromEnv, client2.WithAPIVersionNegotiation())
++	cli, err := client2.New(client2.FromEnv)
+ 	if err != nil {
+@@ -140,3 +137,3 @@ func (ds *dockerService) RemoveImage(name string) error {
+ 	defer cli.Close()
+-	imageList, err := cli.ImageList(context.Background(), types.ImageListOptions{})
++	imageList, err := cli.ImageList(context.Background(), client2.ImageListOptions{})
+ 	if err != nil {
+@@ -148,3 +145,3 @@ func (ds *dockerService) RemoveImage(name string) error {
+ Loop:
+-	for _, ig := range imageList {
++	for _, ig := range imageList.Items {
+ 		for _, i := range ig.RepoTags {
+@@ -156,3 +153,3 @@ Loop:
+ 	}
+-	_, err = cli.ImageRemove(context.Background(), imageID, types.ImageRemoveOptions{})
++	_, err = cli.ImageRemove(context.Background(), imageID, client2.ImageRemoveOptions{})
+ 	return err
+@@ -208,3 +205,3 @@ func pullImageProgress(ctx context.Context, out io.ReadCloser, notificationType
+ 	for decoder.More() {
+-		var message jsonmessage.JSONMessage
++		var message jsonstream.Message
+ 		if err := decoder.Decode(&message); err != nil {
+diff --git a/service/v1/app.go b/service/v1/app.go
+index 5b253cc..971b8c3 100644
+--- a/service/v1/app.go
++++ b/service/v1/app.go
+@@ -6,3 +6,3 @@ import (
+ 
+-	"github.com/docker/docker/api/types"
++	"github.com/moby/moby/api/types/container"
+ 	uuid "github.com/satori/go.uuid"
+@@ -20,3 +20,3 @@ const (
+ 
+-func GetCustomizationPostData(info types.ContainerJSON) model.CustomizationPostData {
++func GetCustomizationPostData(info container.InspectResponse) model.CustomizationPostData {
+ 	var port model.PortArray
+@@ -28,3 +28,3 @@ func GetCustomizationPostData(info types.ContainerJSON) model.CustomizationPostD
+ 
+-			Protocol: strings.ToLower(k.Proto()),
++			Protocol: strings.ToLower(string(k.Proto())),
+ 		}
+@@ -117,3 +117,3 @@ func GetCustomizationPostData(info types.ContainerJSON) model.CustomizationPostD
+ 		Protocol:      info.Config.Labels["protocol"],
+-		Restart:       info.HostConfig.RestartPolicy.Name,
++		Restart:       string(info.HostConfig.RestartPolicy.Name),
+ 		Volumes:       vol,
+@@ -136,3 +136,3 @@ func GetCustomizationPostData(info types.ContainerJSON) model.CustomizationPostD
+ 
+-func AppName(containerInfo *types.ContainerJSON) string {
++func AppName(containerInfo *container.InspectResponse) string {
+ 	if containerInfo == nil {
+@@ -148,3 +148,3 @@ func AppName(containerInfo *types.ContainerJSON) string {
+ 
+-func AppIcon(containerInfo *types.ContainerJSON) string {
++func AppIcon(containerInfo *container.InspectResponse) string {
+ 	if containerInfo == nil {
