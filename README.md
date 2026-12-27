@@ -61,9 +61,17 @@ A hardened, source-built, multi-arch, rootless **Debian 13 (`trixie-slim`)** con
 | CasaOS Commit | `ba285cb8bddb` |
 | CasaOS-UI | `0.4.25` |
 | Go | `1.27.5` |
-| Base OS | `Debian 13 (trixie-slim)` |
+| Base OS | `Debian 13.8 (trixie-slim)` |
 | Architectures | `linux/amd64, linux/arm64` |
-| Security gate (Trivy + Grype on SBOM) | **0 fixable findings of any severity** |
+| Compressed size (per arch) | `amd64: 138.3 MB, arm64: 129.8 MB` |
+| Last verified build (UTC) | `2026-12-27` |
+| Published multi-arch digest | `dgcosenza/casaos@sha256:dc66311600a7488736ff58b14a675149732fc4610288a5dceb5dab24c4c08df3` |
+| GHCR mirror | `ghcr.io/dgcosenza/casaos@sha256:dc66311600a7488736ff58b14a675149732fc4610288a5dceb5dab24c4c08df3` |
+| GitLab mirror | `registry.gitlab.com/dgcosenza/containers/casaos@sha256:dc66311600a7488736ff58b14a675149732fc4610288a5dceb5dab24c4c08df3` |
+| Supply chain | Cosign OIDC signed + SPDX & CycloneDX SBOM attestations + SLSA Build L3 provenance |
+| Security gate (Trivy + Grype on SBOM) | **0 fixable findings of any severity** (17 upstream-unfixed) |
+
+Currently tracked upstream-unfixed findings (no fix released): `CVE-2025-3445`, `CVE-2025-69720`, `CVE-2026-119373`, `CVE-2026-119374`, `CVE-2026-119379`, `CVE-2026-119586`, `CVE-2026-146838`, `CVE-2026-154739`, `CVE-2026-154740`, `CVE-2026-16742` (+7 more in CI artifacts).
 <!-- versions:end -->
 
 ---

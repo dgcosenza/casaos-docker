@@ -10,6 +10,10 @@
     "linux/amd64",
     "linux/arm64"
   ],
+  "sizes_mb": {
+    "amd64": "138.3",
+    "arm64": "129.8"
+  },
   "signed": true,
   "slsa_provenance": true,
   "components": {
@@ -17,15 +21,33 @@
     "CasaOS Commit": "ba285cb8bddb85fbd93060b3a8b944f35dd7a7ad",
     "CasaOS-UI": "0.4.25",
     "Go": "1.27.5",
-    "Base OS": "Debian 13 (trixie-slim)"
+    "Base OS": "Debian 13.8 (trixie-slim)"
   },
   "base_image": "debian:trixie-slim",
   "base_digest": "sha256:faa19aad47c2bab02ff384beff2e98af8a452d6a089015a639b502e123d48979",
-  "debian_version": "13",
+  "debian_version": "13.8",
   "build_date": "2026-12-27",
-  "built_at_utc": "",
-  "image_digest": "",
-  "ghcr_digest": "",
+  "built_at_utc": "2026-12-27T03:10:17Z",
+  "image_digest": "dgcosenza/casaos@sha256:dc66311600a7488736ff58b14a675149732fc4610288a5dceb5dab24c4c08df3",
+  "ghcr_digest": "ghcr.io/dgcosenza/casaos@sha256:dc66311600a7488736ff58b14a675149732fc4610288a5dceb5dab24c4c08df3",
   "fixable_critical_high": 0,
-  "unfixed_cves": []
+  "unfixed_cves": [
+    "CVE-2025-3445",
+    "CVE-2025-69720",
+    "CVE-2026-119373",
+    "CVE-2026-119374",
+    "CVE-2026-119379",
+    "CVE-2026-119586",
+    "CVE-2026-146838",
+    "CVE-2026-154739",
+    "CVE-2026-154740",
+    "CVE-2026-16742",
+    "CVE-2026-54369",
+    "CVE-2026-76642",
+    "CVE-2026-78408",
+    "CVE-2026-78409",
+    "CVE-2026-78410",
+    "CVE-2026-91094",
+    "CVE-2026-9538"
+  ]
 }
