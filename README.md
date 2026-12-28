@@ -65,10 +65,10 @@ A hardened, source-built, multi-arch, rootless **Debian 13 (`trixie-slim`)** con
 | Base OS | `Debian 13.8 (trixie-slim)` |
 | Architectures | `linux/amd64, linux/arm64` |
 | Compressed size (per arch) | `amd64: 138.3 MB, arm64: 129.8 MB` |
-| Last verified build (UTC) | `2026-12-27` |
-| Published multi-arch digest | `dgcosenza/casaos@sha256:3ac350c6fe3ffc35fea6d2c8ee7b9fe1542cf4cd96cf3ac51c0450557ff9528c` |
-| GHCR mirror | `ghcr.io/dgcosenza/casaos@sha256:3ac350c6fe3ffc35fea6d2c8ee7b9fe1542cf4cd96cf3ac51c0450557ff9528c` |
-| GitLab mirror | `registry.gitlab.com/dgcosenza/containers/casaos@sha256:3ac350c6fe3ffc35fea6d2c8ee7b9fe1542cf4cd96cf3ac51c0450557ff9528c` |
+| Last verified build (UTC) | `2026-12-28` |
+| Published multi-arch digest | `dgcosenza/casaos@sha256:3019edb3b70e819ea4cd32b7646f77875004c0e410a21a8c07bddbbca40fe5a8` |
+| GHCR mirror | `ghcr.io/dgcosenza/casaos@sha256:3019edb3b70e819ea4cd32b7646f77875004c0e410a21a8c07bddbbca40fe5a8` |
+| GitLab mirror | `registry.gitlab.com/dgcosenza/containers/casaos@sha256:3019edb3b70e819ea4cd32b7646f77875004c0e410a21a8c07bddbbca40fe5a8` |
 | Supply chain | Cosign OIDC signed + SPDX & CycloneDX SBOM attestations + SLSA Build L3 provenance |
 | Security gate (Trivy + Grype on SBOM) | **0 fixable findings of any severity** (17 upstream-unfixed) |
 
