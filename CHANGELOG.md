@@ -4,6 +4,15 @@ All notable changes to `dgcosenza/casaos` are documented in this file.
 
 Maintained by **Daniel G. Cosenza from FNX Labs**.
 
+## [0.4.15] - 2026-12-29
+
+### Automated Daily Build
+- Verified components: CasaOS `0.4.15`, CasaOS Commit `ba285cb8bddb`, CasaOS-UI `0.4.25`, Go `1.27.5`, Base OS `Debian 13.8 (trixie-slim)`.
+- Architectures verified: `linux/amd64, linux/arm64` (native smoke tests + Dive efficiency gate).
+- Upstream status: refreshed base OS, dependencies, and supply-chain attestations.
+- Vulnerability gate: **0 fixable findings of any severity** in Trivy and Grype (SBOM scan) (17 upstream-unfixed).
+- Published multi-arch digest (Docker Hub + GHCR + GitLab): `dgcosenza/casaos@sha256:1af6260ece001fb2f401ff720fbfd1dd222512a9e0b09ab06663eaf46590a78d` (Cosign OIDC signed + SPDX/CycloneDX SBOM + SLSA L3 provenance).
+
 ## [0.4.15] - 2026-12-28
 
 ### Automated Daily Build
