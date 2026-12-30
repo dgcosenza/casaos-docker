@@ -4,6 +4,11 @@ All notable changes to `dgcosenza/casaos` are documented in this file.
 
 Maintained by **Daniel G. Cosenza from FNX Labs**.
 
+## [0.4.15] - 2026-12-30
+
+### Security
+- Rebuild `casaos-app-management` with OpenTelemetry-Go OTLP metric exporters `1.48.0` (and `otlplog` `0.24.0`) so the image no longer ships fixable MEDIUM findings `CVE-2026-162186`, `CVE-2026-162188`, and `CVE-2026-162195`.
+
 ## [0.4.15] - 2026-12-29
 
 ### Automated Daily Build

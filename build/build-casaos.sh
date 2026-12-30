@@ -188,11 +188,22 @@ GOMOD
     github.com/ulikunitz/xz@latest \
     github.com/hashicorp/go-getter@latest \
     go.opentelemetry.io/otel@latest \
+    go.opentelemetry.io/otel/log@latest \
+    go.opentelemetry.io/otel/metric@latest \
     go.opentelemetry.io/otel/sdk@latest \
+    go.opentelemetry.io/otel/sdk/log@latest \
+    go.opentelemetry.io/otel/sdk/metric@latest \
     go.opentelemetry.io/otel/trace@latest \
+    go.opentelemetry.io/otel/exporters/otlp/otlplog/otlploggrpc@latest \
+    go.opentelemetry.io/otel/exporters/otlp/otlplog/otlploghttp@latest \
+    go.opentelemetry.io/otel/exporters/otlp/otlpmetric/otlpmetricgrpc@latest \
+    go.opentelemetry.io/otel/exporters/otlp/otlpmetric/otlpmetrichttp@latest \
     go.opentelemetry.io/otel/exporters/otlp/otlptrace@latest \
     go.opentelemetry.io/otel/exporters/otlp/otlptrace/otlptracegrpc@latest \
     go.opentelemetry.io/otel/exporters/otlp/otlptrace/otlptracehttp@latest \
+    go.opentelemetry.io/otel/exporters/stdout/stdoutlog@latest \
+    go.opentelemetry.io/otel/exporters/stdout/stdoutmetric@latest \
+    go.opentelemetry.io/otel/exporters/stdout/stdouttrace@latest \
     golang.org/x/crypto@latest \
     golang.org/x/mod@latest \
     golang.org/x/net@latest \
