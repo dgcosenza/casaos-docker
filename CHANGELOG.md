@@ -6,6 +6,15 @@ Maintained by **Daniel G. Cosenza from FNX Labs**.
 
 ## [0.4.15] - 2026-12-30
 
+### Automated Daily Build
+- Verified components: CasaOS `0.4.15`, CasaOS Commit `ba285cb8bddb`, CasaOS-UI `0.4.25`, Go `1.27.5`, Base OS `Debian 13.8 (trixie-slim)`.
+- Architectures verified: `linux/amd64, linux/arm64` (native smoke tests + Dive efficiency gate).
+- Upstream status: refreshed base OS, dependencies, and supply-chain attestations.
+- Vulnerability gate: **0 fixable findings of any severity** in Trivy and Grype (SBOM scan) (18 upstream-unfixed).
+- Published multi-arch digest (Docker Hub + GHCR + GitLab): `dgcosenza/casaos@sha256:db624c56d01e161ad267775ac9396e6fe09e84880f324a113d502c9cda656975` (Cosign OIDC signed + SPDX/CycloneDX SBOM + SLSA L3 provenance).
+
+## [0.4.15] - 2026-12-30
+
 ### Security
 - Rebuild `casaos-app-management` with OpenTelemetry-Go OTLP metric exporters `1.48.0` (and `otlplog` `0.24.0`) so the image no longer ships fixable MEDIUM findings `CVE-2026-162186`, `CVE-2026-162188`, and `CVE-2026-162195`.
 
