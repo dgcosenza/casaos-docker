@@ -31,6 +31,8 @@
 [![FNX Labs Catalog](https://img.shields.io/badge/catalog-FNX%20Labs-0b1020?logo=githubpages&logoColor=white)](https://dgcosenza.github.io/)
 [![Retention Policy](https://img.shields.io/endpoint?url=https%3A%2F%2Fdgcosenza.github.io%2Fbadges%2Fcatalog%2Fretention.json)](https://dgcosenza.github.io/#retention-policy)
 
+> **What it is for (Cloud, Docs & Files):** Personal cloud server dashboard that provides a clean browser UI for managing self-hosted apps, local files, storage, and basic system metrics.
+
 A hardened, source-built, multi-arch, rootless **Debian 13 (`trixie-slim`)** container image of [CasaOS](https://github.com/IceWhaleTech/CasaOS), the open-source personal cloud dashboard and app management platform. All six official CasaOS Go services (`casaos-gateway`, `casaos-message-bus`, `casaos-user-service`, `casaos-local-storage`, `casaos-app-management`, and `casaos`) are compiled natively from pinned IceWhaleTech GitHub source on current Go with patched, vulnerability-free modules and paired with the official `CasaOS-UI` frontend and a systemd-free Go supervisor. Maintained by **Daniel G. Cosenza from FNX Labs**.
 
 - **Docker Hub:** [`dgcosenza/casaos`](https://hub.docker.com/r/dgcosenza/casaos)
